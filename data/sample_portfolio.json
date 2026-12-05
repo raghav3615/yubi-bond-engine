@@ -1,0 +1,124 @@
+{
+  "valuation_date": "2026-06-15",
+  "par_quotes": [
+    { "tenor_years": 0.25, "par_rate": 0.0645, "frequency": 0 },
+    { "tenor_years": 0.50, "par_rate": 0.0658, "frequency": 0 },
+    { "tenor_years": 1.00, "par_rate": 0.0672, "frequency": 2 },
+    { "tenor_years": 2.00, "par_rate": 0.0689, "frequency": 2 },
+    { "tenor_years": 5.00, "par_rate": 0.0712, "frequency": 2 },
+    { "tenor_years": 10.0, "par_rate": 0.0730, "frequency": 2 },
+    { "tenor_years": 30.0, "par_rate": 0.0744, "frequency": 2 }
+  ],
+  "benchmark_curve": {
+    "name": "IN_GSEC_ZERO",
+    "interpolation": "LOG_LINEAR_DF",
+    "knots": [
+      { "tenor_years": 0.25, "zero_rate": 0.0640 },
+      { "tenor_years": 0.50, "zero_rate": 0.0652 },
+      { "tenor_years": 1.00, "zero_rate": 0.0668 },
+      { "tenor_years": 2.00, "zero_rate": 0.0685 },
+      { "tenor_years": 5.00, "zero_rate": 0.0710 },
+      { "tenor_years": 10.0, "zero_rate": 0.0728 },
+      { "tenor_years": 30.0, "zero_rate": 0.0742 }
+    ]
+  },
+  "bonds": [
+    {
+      "id": "IN-GSEC-7.18-2033",
+      "face_value": "1000",
+      "coupon_rate": "0.0718",
+      "frequency": 2,
+      "issue_date": "2023-08-14",
+      "maturity_date": "2033-08-14",
+      "day_count": "ACT/ACT_ICMA",
+      "accrual_conv": "UNADJUSTED",
+      "pay_conv": "MODIFIED_FOLLOWING",
+      "calendar": "IN_MUMBAI",
+      "end_of_month": false,
+      "stub": "SHORT_FRONT",
+      "market_yield": 0.0705,
+      "z_spread_bps": 0
+    },
+    {
+      "id": "YUBI-CORP-AA-STUB-2029",
+      "face_value": "100000",
+      "coupon_rate": "0.0885",
+      "frequency": 2,
+      "issue_date": "2025-11-10",
+      "first_coupon_date": "2026-03-31",
+      "maturity_date": "2029-09-30",
+      "day_count": "30/360_US",
+      "accrual_conv": "UNADJUSTED",
+      "pay_conv": "MODIFIED_FOLLOWING",
+      "calendar": "IN_MUMBAI",
+      "end_of_month": true,
+      "market_yield": 0.0912,
+      "z_spread_bps": 185
+    },
+    {
+      "id": "INFRA-STEPUP-AMORT-2031",
+      "face_value": "10000",
+      "coupon_rate": "0.0800",
+      "frequency": 4,
+      "issue_date": "2025-01-31",
+      "maturity_date": "2031-01-31",
+      "day_count": "ACT/365F",
+      "accrual_conv": "UNADJUSTED",
+      "pay_conv": "FOLLOWING",
+      "calendar": "IN_MUMBAI",
+      "end_of_month": true,
+      "stub": "SHORT_BACK",
+      "step_ups": [
+        { "effective_date": "2028-01-31", "coupon_rate": "0.0925" }
+      ],
+      "amortizations": [
+        { "date": "2028-01-31", "amount": "2500" },
+        { "date": "2029-01-31", "amount": "2500" },
+        { "date": "2030-01-31", "amount": "2500" }
+      ],
+      "market_yield": 0.0875,
+      "z_spread_bps": 165
+    },
+    {
+      "id": "ZERO-STRIP-2030",
+      "face_value": "1000",
+      "coupon_rate": "0",
+      "frequency": 0,
+      "issue_date": "2024-02-29",
+      "maturity_date": "2030-02-28",
+      "day_count": "ACT/365F",
+      "accrual_conv": "UNADJUSTED",
+      "pay_conv": "MODIFIED_FOLLOWING",
+      "calendar": "WEEKEND_ONLY",
+      "end_of_month": true,
+      "market_yield": 0.0695,
+      "z_spread_bps": 15
+    },
+    {
+      "id": "NEG-YIELD-BUND-2028",
+      "face_value": "1000",
+      "coupon_rate": "0.0050",
+      "frequency": 1,
+      "issue_date": "2021-07-01",
+      "maturity_date": "2028-07-01",
+      "day_count": "ACT/ACT_ISDA",
+      "accrual_conv": "UNADJUSTED",
+      "pay_conv": "FOLLOWING",
+      "calendar": "TARGET2",
+      "end_of_month": false,
+      "market_yield": -0.0045,
+      "z_spread_bps": -20
+    }
+  ],
+  "elasticity_scenario": {
+    "bond_id": "YUBI-CORP-AA-STUB-2029",
+    "model": "LOGISTIC",
+    "target_issue_notional": 500000000,
+    "max_capacity_notional": 900000000,
+    "mid_price_pct": 99.60,
+    "steepness": 0.85,
+    "min_clean_pct": 97.50,
+    "max_clean_pct": 101.50,
+    "steps": 9
+  }
+}
