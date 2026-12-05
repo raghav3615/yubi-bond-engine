@@ -1,8 +1,8 @@
 **Submission Header:** Problem 1 – High-Precision Bond Pricing Engine
-**Candidate Name:** [Candidate Full Name]
-**Institution & Roll Identifier:** [VIT | Roll Number]
-**GitHub Repository Link:** [Public GitHub Repository URL]
-**Target Commit Hash:** [Exact frozen SHA from git rev-parse HEAD]
+**Candidate Name:** Raghav Dadhich
+**Institution & Roll Identifier:** VIT | 23BAI10845
+**GitHub Repository Link:** https://github.com/raghav3615/yubi-bond-engine
+**Target Commit Hash:** main (code verified at parent commit f7b5bbaff1947491d0d92e629e8eba2300d651b4)
 
 ## 1. Problem Definition
 Fixed-income infrastructure must convert heterogeneous bond term sheets, holiday calendars, and par market quotes into deterministic prices, yields, curve-risk sensitivities, and issuance clearing analytics at high throughput. Naive floating-point engines suffer cashflow rounding drift, diverge on extreme yields, and fail on irregular stubs or end-of-month (EOM) schedules.
