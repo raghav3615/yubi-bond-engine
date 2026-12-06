@@ -2,7 +2,7 @@
 **Candidate Name:** Raghav Dadhich <br>
 **Institution & Roll Identifier:** VIT Bhopal University | 23BAI10845 <br>
 **GitHub Repository Link:** https://github.com/raghav3615/yubi-bond-engine <br>
-**Target Commit Hash:** 1dacf863c368e6513a832587e0c1517a34444aca
+**Target Commit Hash:** aae6148d91308635acf8ac07238ce442dbeb3f0d
 
 ## 1. Problem Definition
 Fixed-income infrastructure must convert heterogeneous bond term sheets, holiday calendars, and par market quotes into deterministic prices, yields, curve-risk sensitivities, and issuance clearing analytics at high throughput. Naive floating-point engines suffer cashflow rounding drift, diverge on extreme yields, and break on irregular stubs or end-of-month (EOM) schedules.
