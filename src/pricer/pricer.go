@@ -42,7 +42,8 @@ type CompiledBond struct {
 	AccruedFloat    float64
 	FaceFloat       float64
 	StartIndex      int
-	TimesYears      []float64 // t_j in years from Settlement
+	TimesYears      []float64 // t_j in years from Settlement to AccrualEnd
+	PayTimesYears   []float64 // t_j in years from Settlement to PaymentDate (for curve discounting)
 	TimesPeriods    []float64 // t_j in compounding periods from Settlement
 	Cashflows       []float64 // TotalCashflow_j
 }
@@ -93,6 +94,7 @@ func Compile(spec *schedule.BondSpec, sched []schedule.CashflowPeriod, settlemen
 
 	remCount := len(sched) - startIdx
 	tYears := make([]float64, remCount)
+	payTYears := make([]float64, remCount)
 	tPeriods := make([]float64, remCount)
 	cfs := make([]float64, remCount)
 
@@ -166,6 +168,25 @@ func Compile(spec *schedule.BondSpec, sched []schedule.CashflowPeriod, settlemen
 			tYears[k] = alpha
 			tPeriods[k] = alpha * float64(compFreq)
 		}
+		// Compute exact payment-date year fraction for spot curve discounting
+		curveDC := spec.DayCount
+		if spec.Frequency == 0 && curveDC == daycount.ACTACTICMA {
+			curveDC = daycount.ACTACTISDA
+		}
+		if p.PaymentDate <= settlement {
+			payTYears[k] = 0
+		} else {
+			pAlpha, err := daycount.YearFraction(curveDC, settlement, p.PaymentDate, daycount.Context{
+				RefStart:   p.RefStart,
+				RefEnd:     p.RefEnd,
+				Frequency:  compFreq,
+				IsMaturity: startIdx+k == len(sched)-1,
+			})
+			if err != nil {
+				return nil, err
+			}
+			payTYears[k] = pAlpha
+		}
 	}
 
 	return &CompiledBond{
@@ -178,6 +199,7 @@ func Compile(spec *schedule.BondSpec, sched []schedule.CashflowPeriod, settlemen
 		FaceFloat:       spec.FaceValue.Float64(),
 		StartIndex:      startIdx,
 		TimesYears:      tYears,
+		PayTimesYears:   payTYears,
 		TimesPeriods:    tPeriods,
 		Cashflows:       cfs,
 	}, nil
@@ -369,7 +391,7 @@ func (cb *CompiledBond) PriceFromCurve(curve *market.YieldCurve, zSpread float64
 	}
 	var dirtyF float64
 	for i := 0; i < len(cb.Cashflows); i++ {
-		t := cb.TimesYears[i]
+		t := cb.PayTimesYears[i]
 		df := curve.DiscountFactor(t) * math.Exp(-zSpread*t)
 		dirtyF += cb.Cashflows[i] * df
 	}
@@ -406,7 +428,7 @@ func (cb *CompiledBond) SolveZSpread(curve *market.YieldCurve, targetClean decim
 	evalZ := func(z float64) (float64, float64) {
 		var p, dp float64
 		for i := 0; i < len(cb.Cashflows); i++ {
-			t := cb.TimesYears[i]
+			t := cb.PayTimesYears[i]
 			pv := cb.Cashflows[i] * curve.DiscountFactor(t) * math.Exp(-z*t)
 			p += pv
 			dp -= t * pv

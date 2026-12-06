@@ -262,3 +262,50 @@ func TestParCurveBootstrapAndICMALongStub(t *testing.T) {
 		t.Fatalf("ICMA long stub mismatch: want %v, got %v", exp, alpha)
 	}
 }
+
+func TestDemandCalibrationAndStatisticalValidation(t *testing.T) {
+	// Generate synthetic noisy logistic order-book observations from known truth
+	trueDP := elasticity.DemandParams{
+		Model:       elasticity.ModelLogistic,
+		TargetIssue: 500e6,
+		MaxCapacity: 900e6,
+		MidPricePct: 99.60,
+		Steepness:   0.85,
+	}
+	prices := []float64{97.5, 98.0, 98.5, 99.0, 99.5, 100.0, 100.5, 101.0, 101.5}
+	obs := make([]elasticity.BidObservation, len(prices))
+	for i, p := range prices {
+		q, _, _ := trueDP.DemandAt(p)
+		obs[i] = elasticity.BidObservation{CleanPricePct: p, CumulativeDemand: q}
+	}
+
+	dp, metrics, err := elasticity.CalibrateBest(500e6, obs)
+	if err != nil {
+		t.Fatalf("CalibrateBest failed: %v", err)
+	}
+	if dp.Model != elasticity.ModelLogistic {
+		t.Fatalf("expected LOGISTIC selected via LOOCV, got %s", dp.Model)
+	}
+	if metrics.RSquared < 0.999 || metrics.MAPE > 0.5 {
+		t.Fatalf("poor calibration fit: R2=%v MAPE=%v", metrics.RSquared, metrics.MAPE)
+	}
+	if metrics.SlopeCI95Low > metrics.SlopeEstimate || metrics.SlopeCI95High < metrics.SlopeEstimate {
+		t.Fatalf("invalid 95%% CI around slope %v: [%v, %v]", metrics.SlopeEstimate, metrics.SlopeCI95Low, metrics.SlopeCI95High)
+	}
+
+	// Also verify Isoelastic calibration on pure power-law bids
+	isoObs := make([]elasticity.BidObservation, len(prices))
+	for i, p := range prices {
+		isoObs[i] = elasticity.BidObservation{
+			CleanPricePct:    p,
+			CumulativeDemand: 400e6 * math.Pow(p/100.0, -9.0),
+		}
+	}
+	isoDP, isoMetrics, err := elasticity.CalibrateIsoelastic(350e6, isoObs)
+	if err != nil {
+		t.Fatalf("CalibrateIsoelastic failed: %v", err)
+	}
+	if math.Abs(isoDP.BaseElasticity-(-9.0)) > 1e-6 || isoMetrics.RSquared < 0.999999 {
+		t.Fatalf("isoelastic fit mismatch: beta=%v R2=%v", isoDP.BaseElasticity, isoMetrics.RSquared)
+	}
+}

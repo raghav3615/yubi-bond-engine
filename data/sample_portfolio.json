@@ -112,11 +112,19 @@
   ],
   "elasticity_scenario": {
     "bond_id": "YUBI-CORP-AA-STUB-2029",
-    "model": "LOGISTIC",
+    "model": "AUTO",
     "target_issue_notional": 500000000,
-    "max_capacity_notional": 900000000,
-    "mid_price_pct": 99.60,
-    "steepness": 0.85,
+    "bid_observations": [
+      { "clean_price_pct": 97.50, "cumulative_demand": 771000000 },
+      { "clean_price_pct": 98.00, "cumulative_demand": 716500000 },
+      { "clean_price_pct": 98.50, "cumulative_demand": 646000000 },
+      { "clean_price_pct": 99.00, "cumulative_demand": 562500000 },
+      { "clean_price_pct": 99.50, "cumulative_demand": 469000000 },
+      { "clean_price_pct": 100.00, "cumulative_demand": 374000000 },
+      { "clean_price_pct": 100.50, "cumulative_demand": 286000000 },
+      { "clean_price_pct": 101.00, "cumulative_demand": 210000000 },
+      { "clean_price_pct": 101.50, "cumulative_demand": 149500000 }
+    ],
     "min_clean_pct": 97.50,
     "max_clean_pct": 101.50,
     "steps": 9

@@ -47,7 +47,7 @@ func (cb *CompiledBond) ComputeCurveRisk(curve *market.YieldCurve, zSpread float
 	priceCurve := func(yc *market.YieldCurve) float64 {
 		var pv float64
 		for i := 0; i < len(cb.Cashflows); i++ {
-			t := cb.TimesYears[i]
+			t := cb.PayTimesYears[i]
 			pv += cb.Cashflows[i] * yc.DiscountFactor(t) * math.Exp(-zSpread*t)
 		}
 		return pv

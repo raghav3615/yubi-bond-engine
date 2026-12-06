@@ -54,18 +54,19 @@ type jsonBondInput struct {
 }
 
 type jsonElasticityInput struct {
-	BondID       string  `json:"bond_id"`
-	Model        string  `json:"model"`
-	TargetIssue  float64 `json:"target_issue_notional"`
-	MaxCapacity  float64 `json:"max_capacity_notional"`
-	MidPricePct  float64 `json:"mid_price_pct"`
-	Steepness    float64 `json:"steepness"`
-	RefPricePct  float64 `json:"ref_price_pct"`
-	RefQuantity  float64 `json:"ref_quantity_notional"`
-	BaseElastic  float64 `json:"base_elasticity"`
-	MinCleanPct  float64 `json:"min_clean_pct"`
-	MaxCleanPct  float64 `json:"max_clean_pct"`
-	Steps        int     `json:"steps"`
+	BondID          string                      `json:"bond_id"`
+	Model           string                      `json:"model"`
+	TargetIssue     float64                     `json:"target_issue_notional"`
+	MaxCapacity     float64                     `json:"max_capacity_notional"`
+	MidPricePct     float64                     `json:"mid_price_pct"`
+	Steepness       float64                     `json:"steepness"`
+	RefPricePct     float64                     `json:"ref_price_pct"`
+	RefQuantity     float64                     `json:"ref_quantity_notional"`
+	BaseElastic     float64                     `json:"base_elasticity"`
+	BidObservations []elasticity.BidObservation `json:"bid_observations"`
+	MinCleanPct     float64                     `json:"min_clean_pct"`
+	MaxCleanPct     float64                     `json:"max_clean_pct"`
+	Steps           int                         `json:"steps"`
 }
 
 type portfolioInput struct {
@@ -77,15 +78,17 @@ type portfolioInput struct {
 }
 
 type fullOutput struct {
-	ValuationDate     string                      `json:"valuation_date"`
-	BootstrappedCurve *market.YieldCurve          `json:"bootstrapped_curve,omitempty"`
-	Valuations        []pricer.ValuationResult    `json:"valuations"`
-	CurveValuations   []pricer.ValuationResult    `json:"curve_valuations"`
-	KeyRateProfile    *pricer.CurveRiskProfile    `json:"key_rate_profile,omitempty"`
-	StressLadder      []pricer.StressPoint        `json:"stress_ladder,omitempty"`
-	ElasticitySummary *elasticity.ClearingSummary `json:"elasticity_summary,omitempty"`
-	StressBenchmark   batch.BenchmarkReport       `json:"stress_benchmark"`
-	InvariantsPassed  bool                        `json:"invariants_passed"`
+	ValuationDate       string                         `json:"valuation_date"`
+	BootstrappedCurve   *market.YieldCurve             `json:"bootstrapped_curve,omitempty"`
+	Valuations          []pricer.ValuationResult       `json:"valuations"`
+	CurveValuations     []pricer.ValuationResult       `json:"curve_valuations"`
+	KeyRateProfile      *pricer.CurveRiskProfile       `json:"key_rate_profile,omitempty"`
+	StressLadder        []pricer.StressPoint           `json:"stress_ladder,omitempty"`
+	ElasticitySummary   *elasticity.ClearingSummary    `json:"elasticity_summary,omitempty"`
+	ElasticityFitStats  *elasticity.CalibrationMetrics `json:"elasticity_fit_stats,omitempty"`
+	StressBenchmark     batch.BenchmarkReport          `json:"stress_benchmark"`
+	SpeedupComparison   *batch.SpeedupReport           `json:"speedup_comparison,omitempty"`
+	InvariantsPassed    bool                           `json:"invariants_passed"`
 }
 
 func toBondSpec(jb jsonBondInput) (schedule.BondSpec, error) {
@@ -271,6 +274,7 @@ func main() {
 	}
 
 	var elastSummary *elasticity.ClearingSummary
+	var elastFit *elasticity.CalibrationMetrics
 	if port.ElasticityScenario != nil {
 		es := port.ElasticityScenario
 		cb, ok := compiledMap[es.BondID]
@@ -278,15 +282,36 @@ func main() {
 			fmt.Fprintf(os.Stderr, "elasticity bond_id %q not found in portfolio\n", es.BondID)
 			os.Exit(1)
 		}
-		dp := &elasticity.DemandParams{
-			Model:          elasticity.DemandModelType(es.Model),
-			TargetIssue:    es.TargetIssue,
-			MaxCapacity:    es.MaxCapacity,
-			MidPricePct:    es.MidPricePct,
-			Steepness:      es.Steepness,
-			RefPricePct:    es.RefPricePct,
-			RefQuantity:    es.RefQuantity,
-			BaseElasticity: es.BaseElastic,
+		var dp *elasticity.DemandParams
+		if len(es.BidObservations) > 0 {
+			var calDP elasticity.DemandParams
+			var calStats elasticity.CalibrationMetrics
+			var calErr error
+			switch strings.ToUpper(es.Model) {
+			case "ISOELASTIC":
+				calDP, calStats, calErr = elasticity.CalibrateIsoelastic(es.TargetIssue, es.BidObservations)
+			case "LOGISTIC":
+				calDP, calStats, calErr = elasticity.CalibrateLogistic(es.TargetIssue, es.BidObservations)
+			default:
+				calDP, calStats, calErr = elasticity.CalibrateBest(es.TargetIssue, es.BidObservations)
+			}
+			if calErr != nil {
+				fmt.Fprintf(os.Stderr, "elasticity calibration error: %v\n", calErr)
+				os.Exit(1)
+			}
+			dp = &calDP
+			elastFit = &calStats
+		} else {
+			dp = &elasticity.DemandParams{
+				Model:          elasticity.DemandModelType(es.Model),
+				TargetIssue:    es.TargetIssue,
+				MaxCapacity:    es.MaxCapacity,
+				MidPricePct:    es.MidPricePct,
+				Steepness:      es.Steepness,
+				RefPricePct:    es.RefPricePct,
+				RefQuantity:    es.RefQuantity,
+				BaseElasticity: es.BaseElastic,
+			}
 		}
 		sum, err := elasticity.AnalyzeClearing(cb, dp, es.MinCleanPct, es.MaxCleanPct, es.Steps)
 		if err != nil {
@@ -320,6 +345,11 @@ func main() {
 	if report.Failures > 0 {
 		invariantsOK = false
 	}
+	speedupRep, spErr := batch.MeasureSpeedup(specs, settle, jobs, 5, *workers)
+	if spErr != nil {
+		fmt.Fprintf(os.Stderr, "speedup benchmark error: %v\n", spErr)
+		os.Exit(1)
+	}
 
 	var krdProfile *pricer.CurveRiskProfile
 	var stressLadder []pricer.StressPoint
@@ -346,15 +376,17 @@ func main() {
 	}
 
 	out := fullOutput{
-		ValuationDate:     port.ValuationDate,
-		BootstrappedCurve: bootstrapped,
-		Valuations:        vals,
-		CurveValuations:   curveVals,
-		KeyRateProfile:    krdProfile,
-		StressLadder:      stressLadder,
-		ElasticitySummary: elastSummary,
-		StressBenchmark:   report,
-		InvariantsPassed:  invariantsOK,
+		ValuationDate:      port.ValuationDate,
+		BootstrappedCurve:  bootstrapped,
+		Valuations:         vals,
+		CurveValuations:    curveVals,
+		KeyRateProfile:     krdProfile,
+		StressLadder:       stressLadder,
+		ElasticitySummary:  elastSummary,
+		ElasticityFitStats: elastFit,
+		StressBenchmark:    report,
+		SpeedupComparison:  &speedupRep,
+		InvariantsPassed:   invariantsOK,
 	}
 
 	if *jsonOut {
@@ -440,6 +472,13 @@ func printHumanReport(out fullOutput) {
 	if out.ElasticitySummary != nil {
 		es := out.ElasticitySummary
 		fmt.Println("\n[3] PRICE ELASTICITY OF DEMAND & ISSUANCE CLEARING ANALYSIS")
+		if out.ElasticityFitStats != nil {
+			fs := out.ElasticityFitStats
+			fmt.Printf("Calibrated Model: %s (n=%d) | R^2: %.6f | Adj-R^2: %.6f | RMSE: %.0f | MAPE: %.3f%% | LOOCV RMSE: %.0f\n",
+				fs.Model, fs.SampleCount, fs.RSquared, fs.AdjRSquared, fs.RMSE, fs.MAPE, fs.LOOCVRMSE)
+			fmt.Printf("Slope Estimate: %.4f (SE: %.4f, 95%% CI: [%.4f, %.4f])\n",
+				fs.SlopeEstimate, fs.SlopeStdErr, fs.SlopeCI95Low, fs.SlopeCI95High)
+		}
 		fmt.Printf("Clearing Clean %% of Par: %.4f%%  |  Clearing YTM: %.4f%%  |  Price Elasticity: %.4f\n",
 			es.ClearingCleanPct, es.ClearingYTM*100.0, es.ClearingElastic)
 		fmt.Printf("Optimal Proceeds Clean %%: %.4f%%  |  Max Proceeds: %.2f\n",
@@ -460,6 +499,13 @@ func printHumanReport(out fullOutput) {
 		rep.TotalJobs, rep.Workers, rep.TotalElapsed, rep.ThroughputRPS, rep.Failures)
 	fmt.Printf("Latency Percentiles -> p50: %d ns | p95: %d ns | p99: %d ns | p99.9: %d ns\n",
 		rep.P50Ns, rep.P95Ns, rep.P99Ns, rep.P999Ns)
+	if out.SpeedupComparison != nil {
+		sc := out.SpeedupComparison
+		fmt.Printf("Multi-Trial Speedup (k=%d trials) -> Uncompiled 1T: %.0f/s | Compiled 1T: %.0f/s | Compiled %dT: %.0f ± %.0f/s\n",
+			sc.Trials, sc.UncompiledMeanRPS, sc.SingleCompiledMeanRPS, sc.Workers, sc.ParallelCompiledMeanRPS, sc.ParallelCompiledStdRPS)
+		fmt.Printf("Throughput Speedup -> %.2fx vs Compiled-1T  |  %.1fx vs Uncompiled Baseline\n",
+			sc.SpeedupVsSingle, sc.SpeedupVsUncompiled)
+	}
 	fmt.Printf("Runtime Invariant Verification (Fixed-Point Parity + Round-Trip YTM): %v\n", out.InvariantsPassed)
 	fmt.Println(line)
 }

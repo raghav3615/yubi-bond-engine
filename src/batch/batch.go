@@ -2,6 +2,7 @@ package batch
 
 import (
 	"fmt"
+	"math"
 	"runtime"
 	"sort"
 	"sync"
@@ -187,4 +188,121 @@ func Execute(jobs []ValuationJob, workers int) ([]JobOutput, BenchmarkReport) {
 		ChecksumDirty: checksum,
 		Failures:      failures,
 	}
+}
+
+// SpeedupReport provides multi-trial statistically validated throughput comparisons
+// between an uncompiled dynamic baseline, single-thread precompiled, and N-worker parallel execution.
+type SpeedupReport struct {
+	Trials                  int     `json:"trials"`
+	JobsPerTrial            int     `json:"jobs_per_trial"`
+	Workers                 int     `json:"workers"`
+	UncompiledMeanRPS       float64 `json:"uncompiled_mean_rps"`
+	SingleCompiledMeanRPS   float64 `json:"single_compiled_mean_rps"`
+	ParallelCompiledMeanRPS float64 `json:"parallel_compiled_mean_rps"`
+	ParallelCompiledStdRPS  float64 `json:"parallel_compiled_std_rps"`
+	SpeedupVsSingle         float64 `json:"speedup_vs_single"`
+	SpeedupVsUncompiled     float64 `json:"speedup_vs_uncompiled"`
+}
+
+func meanStd(vals []float64) (mean, std float64) {
+	if len(vals) == 0 {
+		return 0, 0
+	}
+	var sum float64
+	for _, v := range vals {
+		sum += v
+	}
+	mean = sum / float64(len(vals))
+	if len(vals) < 2 {
+		return mean, 0
+	}
+	var sq float64
+	for _, v := range vals {
+		d := v - mean
+		sq += d * d
+	}
+	std = math.Sqrt(sq / float64(len(vals)-1))
+	return mean, std
+}
+
+// MeasureSpeedup statistically validates throughput gains across multiple independent trials.
+func MeasureSpeedup(specs []schedule.BondSpec, settlement calendar.Date, jobs []ValuationJob, trials, workers int) (SpeedupReport, error) {
+	if len(specs) == 0 || len(jobs) == 0 {
+		return SpeedupReport{}, fmt.Errorf("batch: empty specs or jobs")
+	}
+	if trials < 2 {
+		trials = 3
+	}
+	if workers <= 0 {
+		workers = runtime.NumCPU()
+	}
+
+	// Limit uncompiled baseline sample count per trial so benchmark finishes in milliseconds
+	uncompCount := 1000
+	if len(jobs) < uncompCount {
+		uncompCount = len(jobs)
+	}
+
+	uncompRPS := make([]float64, trials)
+	singleRPS := make([]float64, trials)
+	parRPS := make([]float64, trials)
+
+	for t := 0; t < trials; t++ {
+		t0 := time.Now()
+		for i := 0; i < uncompCount; i++ {
+			sp := &specs[i%len(specs)]
+			sched, err := schedule.Generate(sp)
+			if err != nil {
+				return SpeedupReport{}, err
+			}
+			cb, err := pricer.Compile(sp, sched, settlement)
+			if err != nil {
+				return SpeedupReport{}, err
+			}
+			if jobs[i].SolveYield {
+				if _, err := cb.SolveYTMFromClean(jobs[i].TargetClean); err != nil {
+					return SpeedupReport{}, err
+				}
+			} else {
+				if _, err := cb.PriceFromYield(jobs[i].Yield); err != nil {
+					return SpeedupReport{}, err
+				}
+			}
+		}
+		dtUncomp := time.Since(t0).Seconds()
+		if dtUncomp > 0 {
+			uncompRPS[t] = float64(uncompCount) / dtUncomp
+		}
+
+		_, r1 := Execute(jobs, 1)
+		singleRPS[t] = r1.ThroughputRPS
+
+		_, rN := Execute(jobs, workers)
+		parRPS[t] = rN.ThroughputRPS
+	}
+
+	uMean, _ := meanStd(uncompRPS)
+	sMean, _ := meanStd(singleRPS)
+	pMean, pStd := meanStd(parRPS)
+
+	spSingle := 0.0
+	if sMean > 0 {
+		spSingle = pMean / sMean
+	}
+	spUncomp := 0.0
+	if uMean > 0 {
+		spUncomp = pMean / uMean
+	}
+
+	return SpeedupReport{
+		Trials:                  trials,
+		JobsPerTrial:            len(jobs),
+		Workers:                 workers,
+		UncompiledMeanRPS:       uMean,
+		SingleCompiledMeanRPS:   sMean,
+		ParallelCompiledMeanRPS: pMean,
+		ParallelCompiledStdRPS:  pStd,
+		SpeedupVsSingle:         spSingle,
+		SpeedupVsUncompiled:     spUncomp,
+	}, nil
 }

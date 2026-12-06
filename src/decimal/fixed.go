@@ -37,7 +37,8 @@ func FromInt64(v int64) Fixed {
 	neg := v < 0
 	var mag uint64
 	if neg {
-		mag = uint64(-v)
+		// Safe two's-complement negation even for math.MinInt64
+		mag = uint64(-(v + 1)) + 1
 	} else {
 		mag = uint64(v)
 	}
@@ -53,7 +54,7 @@ func FromBasisPoints(bps int64) Fixed {
 	neg := bps < 0
 	var mag uint64
 	if neg {
-		mag = uint64(-bps)
+		mag = uint64(-(bps + 1)) + 1
 	} else {
 		mag = uint64(bps)
 	}
@@ -72,7 +73,7 @@ func FromFloat64(v float64) (Fixed, error) {
 	}
 	neg := v < 0
 	av := math.Abs(v)
-	if av < 1e6 {
+	if av < 1e7 {
 		scaled := av * float64(Scale)
 		rounded := math.RoundToEven(scaled)
 		if rounded <= float64(math.MaxUint64) {
@@ -177,8 +178,21 @@ func FromString(s string) (Fixed, error) {
 	decPos := len(intPart) + exp + scaleDecimals
 	var hi, lo uint64
 
-	if decPos <= 0 {
-		// Entire value is < 1 picounit; check rounding half-to-even at boundary 0.5 picounit
+	if decPos < 0 {
+		return Zero, nil
+	}
+	if decPos == 0 {
+		// Round 0.5*10^-12 boundary: strict > 5e-13 rounds to 1 picounit (exact 5e-13 rounds to even = 0)
+		if len(digits) > 0 && digits[0] > '5' {
+			return Fixed{neg: neg, lo: 1}, nil
+		}
+		if len(digits) > 0 && digits[0] == '5' {
+			for i := 1; i < len(digits); i++ {
+				if digits[i] != '0' {
+					return Fixed{neg: neg, lo: 1}, nil
+				}
+			}
+		}
 		return Zero, nil
 	}
 

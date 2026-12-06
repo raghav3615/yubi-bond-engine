@@ -96,6 +96,24 @@ func (s *BondSpec) Validate() error {
 	if s.FirstCouponDate != 0 && s.PenultimateCouponDate != 0 && s.FirstCouponDate > s.PenultimateCouponDate {
 		return fmt.Errorf("schedule: first coupon %s after penultimate %s", s.FirstCouponDate, s.PenultimateCouponDate)
 	}
+	for i, st := range s.StepUps {
+		if st.CouponRate.IsNeg() {
+			return fmt.Errorf("schedule: step-up %d coupon rate cannot be negative", i)
+		}
+	}
+	totalAmort := decimal.Zero
+	for i, am := range s.Amortizations {
+		if am.Amount.IsNeg() {
+			return fmt.Errorf("schedule: amortization %d amount cannot be negative", i)
+		}
+		if am.Date <= dated || am.Date > s.MaturityDate {
+			return fmt.Errorf("schedule: amortization %d date %s out of range (%s, %s]", i, am.Date, dated, s.MaturityDate)
+		}
+		totalAmort = totalAmort.Add(am.Amount)
+	}
+	if totalAmort.Cmp(s.FaceValue) > 0 {
+		return fmt.Errorf("schedule: total scheduled amortizations (%s) exceed face value (%s)", totalAmort, s.FaceValue)
+	}
 	return nil
 }
 
